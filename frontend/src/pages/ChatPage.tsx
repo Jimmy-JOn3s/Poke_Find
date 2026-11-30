@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppLang, ReviewContext, User } from "../types";
 import { api, type ApiConversation, type ApiDeal, type ApiMessage, type ApiOffer } from "../lib/api";
 import { formatMoney } from "../lib/money";
@@ -40,7 +40,8 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
     dealWaitingSuffix: "ยืนยันว่าซื้อขายสำเร็จ",
     dealCompleted: "ซื้อขายสำเร็จแล้ว",
     youConfirmed: "คุณยืนยันแล้ว",
-    dealPartialStaleHint: "หากไม่สำเร็จ ระบบจะยกเลิกดีลอัตโนมัติหลัง 7 วัน (เมื่อมีเพียงฝ่ายเดียวยืนยัน)",
+    dealStaleHintBuyer: "หากผู้ขายไม่ยืนยันภายใน 7 วัน ระบบจะปิดดีลเป็นสำเร็จโดยอัตโนมัติ",
+    dealStaleHintSeller: "รายการจะยังถูกจองไว้จนกว่าผู้ซื้อจะยืนยัน",
     dealContactSupport: "ติดต่อทีมงาน",
     dealSupportReportHint: "ทีมงานจะตรวจในแผงผู้ดูแล",
     reviewBanner: "ทิ้งรีวิวให้", leaveReview: "เขียนรีวิว",
@@ -67,7 +68,8 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
     dealWaitingSuffix: "to confirm the trade is complete.",
     dealCompleted: "Trade completed",
     youConfirmed: "You confirmed",
-    dealPartialStaleHint: "If the trade does not finish, this deal auto-cancels after 7 days when only one side confirmed.",
+    dealStaleHintBuyer: "If the seller does not confirm within 7 days, the deal completes automatically.",
+    dealStaleHintSeller: "The listing stays reserved until the buyer confirms.",
     dealContactSupport: "Contact support",
     dealSupportReportHint: "Staff review reports in the admin dashboard",
     reviewBanner: "Leave a review for", leaveReview: "Leave a Review",
@@ -101,6 +103,17 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
   const [actionLoading, setActionLoading] = useState(false);
   // State updates land after a re-render, so a fast double Enter could submit twice; a ref blocks it at once.
   const offerSubmitting = useRef(false);
+  // Where the message list should sit after the next change to `messages`: at the newest message, or
+  // exactly where the reader was when older messages were added above.
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const scrollAfterRender = useRef<"bottom" | { heightBefore: number } | null>(null);
+  useLayoutEffect(() => {
+    const list = messageListRef.current;
+    const plan = scrollAfterRender.current;
+    if (!list || !plan) return;
+    scrollAfterRender.current = null;
+    list.scrollTop = plan === "bottom" ? list.scrollHeight : list.scrollTop + list.scrollHeight - plan.heightBefore;
+  }, [messages]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [reviewPrompt, setReviewPrompt] = useState<ReviewContext | null>(null);
@@ -166,6 +179,7 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
       .then(async ([page, nextOffers]) => {
         if (ignore) return;
         const nextMessages = page.results;
+        scrollAfterRender.current = "bottom";
         setMessages(nextMessages); setOffers(nextOffers); setHasEarlier(page.has_more);
         const latest = nextMessages.at(-1);
         if (latest) {
@@ -187,6 +201,7 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
       const page = await api.messages(conversationId, oldest.id);
       // Drop the result if the user switched chats while it was loading.
       if (activeIdRef.current !== conversationId) return;
+      scrollAfterRender.current = { heightBefore: messageListRef.current?.scrollHeight ?? 0 };
       setMessages(items => [...page.results, ...items]);
       setHasEarlier(page.has_more);
     } catch (caught) {
@@ -209,6 +224,7 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
     setSending(true);
     try {
       const message = await api.sendMessage(active.id, body.trim());
+      scrollAfterRender.current = "bottom";
       setMessages(items => [...items, message]);
       setBody("");
       setThreads(items => items.map(item => item.id === active.id ? { ...item, latest_message: message } : item));
@@ -349,7 +365,7 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
               {formatMoney(Number(active.listing.asking_price), active.listing.currency, lang)}
             </span>
           </div>
-          <div className={`flex-1 overflow-y-auto p-3 md:p-4 space-y-2 w-full ${(canReserve || canMakeOffer) ? "pb-24" : ""}`}>
+          <div ref={messageListRef} className={`flex-1 overflow-y-auto p-3 md:p-4 space-y-2 w-full ${(canReserve || canMakeOffer) ? "pb-24" : ""}`}>
             {threadLoading && <p role="status" className="text-xs text-muted-foreground">{inbox.loading}</p>}
             {hasEarlier && (
               <button type="button" disabled={loadingEarlier} onClick={() => void loadEarlier()}
@@ -434,7 +450,7 @@ export default function ChatPage({ initialConversationId, lang, currentUser, isA
                   <>
                     <p className="text-[10px] text-muted-foreground font-mono">{copy.youConfirmed}</p>
                     <p className="text-[10px] text-muted-foreground">
-                      {copy.dealPartialStaleHint}{" "}
+                      {isBuyer ? copy.dealStaleHintBuyer : copy.dealStaleHintSeller}{" "}
                       <button
                         type="button"
                         onClick={() => setShowDealSupportReport(true)}
