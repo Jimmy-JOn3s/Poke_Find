@@ -300,7 +300,8 @@ export default function App() {
         }} />;
       case "auth":
         return <AuthPage lang={lang} onAuth={handleAuth} onEnterApp={() => setCurrentPage("discover")}
-          error={authError} loading={authLoading} />;
+          error={authError} loading={authLoading} verificationEmailFailed={verificationEmailFailed}
+          onVerificationEmailSent={() => setVerificationEmailFailed(false)} />;
       case "listing":
         if (!selectedListing) return null;
         return <ListingDetailPage listing={selectedListing} lang={lang} currentUser={currentUser}
@@ -360,7 +361,7 @@ export default function App() {
   return (
     <div className="relative flex flex-col md:flex-row bg-background min-h-dvh h-dvh w-full overflow-hidden">
       {actionError && <button onClick={() => setActionError("")} className="absolute top-2 left-3 right-3 md:left-auto md:right-4 md:max-w-md z-[80] p-2 text-xs btn-danger-outline">{actionError} · ✕</button>}
-      {!actionError && verificationEmailFailed && isAuthenticated && !currentUser?.emailVerified && (
+      {!actionError && verificationEmailFailed && currentPage !== "auth" && isAuthenticated && !currentUser?.emailVerified && (
         <button onClick={() => setVerificationEmailFailed(false)} className="absolute top-2 left-3 right-3 md:left-auto md:right-4 md:max-w-md z-[80] p-2 text-xs btn-danger-outline">{i18n[lang].verificationEmailNotSent} · ✕</button>
       )}
       {showNav && <Navigation current={currentPage} onNav={handleNav} isAuthenticated={isAuthenticated} lang={lang} unreadChats={0} />}

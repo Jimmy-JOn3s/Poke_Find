@@ -13,9 +13,12 @@ interface Props {
   initialMode?: 'signin' | 'signup';
   error?: string;
   loading?: boolean;
+  /** The account was created but its verification email could not be sent. */
+  verificationEmailFailed?: boolean;
+  onVerificationEmailSent?: () => void;
 }
 
-export default function AuthPage({ lang, onAuth, onEnterApp, initialMode = 'signin', error, loading }: Props) {
+export default function AuthPage({ lang, onAuth, onEnterApp, initialMode = 'signin', error, loading, verificationEmailFailed = false, onVerificationEmailSent }: Props) {
   const t = i18n[lang];
   const [showDemoAccounts, setShowDemoAccounts] = useState(false);
   const lastTitleTap = useRef<number | null>(null);
@@ -120,6 +123,7 @@ export default function AuthPage({ lang, onAuth, onEnterApp, initialMode = 'sign
     setVerifyError('');
     try {
       await api.requestEmailVerification();
+      onVerificationEmailSent?.();
     } catch (caught) {
       setVerifyError(authRequestError(caught));
     } finally {
@@ -377,11 +381,17 @@ export default function AuthPage({ lang, onAuth, onEnterApp, initialMode = 'sign
               </>
             ) : (
               <div className="flex flex-col items-center py-4">
-                <div className="w-full py-3.5 text-sm text-center mb-4"
-                  style={{ background: 'rgba(0,230,118,0.08)', border: '1px solid rgba(0,230,118,0.3)', borderRadius: 4, color: '#00E676' }}>
-                  ✓ {t.linkSentTo} {email}
-                </div>
-                <p className="text-muted-foreground text-sm text-center mb-4">{t.emailVerificationPending}</p>
+                {verificationEmailFailed ? (
+                  <p role="alert" className="w-full p-3 text-sm text-center mb-4 btn-danger-outline">{t.verificationEmailNotSent}</p>
+                ) : (
+                  <>
+                    <div className="w-full py-3.5 text-sm text-center mb-4"
+                      style={{ background: 'rgba(0,230,118,0.08)', border: '1px solid rgba(0,230,118,0.3)', borderRadius: 4, color: '#00E676' }}>
+                      ✓ {t.linkSentTo} {email}
+                    </div>
+                    <p className="text-muted-foreground text-sm text-center mb-4">{t.emailVerificationPending}</p>
+                  </>
+                )}
                 {verifyError && <p className="text-xs mb-3 text-danger">{verifyError}</p>}
                 <button type="button" disabled={verifySending} onClick={() => void resendVerification()}
                   className="w-full py-2 text-xs text-primary mb-4">
